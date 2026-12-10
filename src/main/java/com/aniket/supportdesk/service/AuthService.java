@@ -1,8 +1,13 @@
 package com.aniket.supportdesk.service;
 
+import com.aniket.supportdesk.dto.request.LoginRequest;
 import com.aniket.supportdesk.dto.request.RegisterRequest;
+import com.aniket.supportdesk.dto.response.ProfileResponse;
 import com.aniket.supportdesk.entity.Users;
 import com.aniket.supportdesk.enums.Roles;
+import com.aniket.supportdesk.exception.DuplicateResourceException;
+import com.aniket.supportdesk.exception.InvalidCredentialsException;
+import com.aniket.supportdesk.exception.ResourceNotFoundException;
 import com.aniket.supportdesk.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
@@ -17,11 +22,29 @@ public class AuthService {
     }
 
     public void registerUser(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("Email is already registered");
-        }
         Users user = mapToUsers(request);
+        if (emailExists(user)) {
+            throw new DuplicateResourceException("User with email: "
+                    +request.getEmail()+
+                    " is already exists");
+        }
         userRepository.save(user);
+    }
+
+    public void loginUser(LoginRequest request) {
+        Users user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+
+        if (!user.getPassword().equals(request.getPassword())) {
+            throw new InvalidCredentialsException("Invalid email or password");
+        }
+    }
+
+    public ProfileResponse getProfile(Long id) {
+        Users user=userRepository.
+                findById(id).
+                orElseThrow(()->new ResourceNotFoundException("Employee with id "+ id+" not found"));
+        return mapToProfileResponse(user);
     }
 
     private Users mapToUsers(RegisterRequest request) {
@@ -37,5 +60,19 @@ public class AuthService {
         user.setCreatedAt(LocalDateTime.now());
         user.setUpdatedAt(LocalDateTime.now());
         return user;
+    }
+
+    private ProfileResponse mapToProfileResponse(Users user) {
+        ProfileResponse response=new ProfileResponse();
+        response.setFirstName(user.getFirstName());
+        response.setLastName(user.getLastName());
+        response.setUserName(user.getUserName());
+        response.setEmail(user.getEmail());
+        String role=user.getRole().toString();
+        response.setRole(role);
+        return response;
+    }
+    private boolean emailExists(Users user){
+        return userRepository.existsByEmail(user.getEmail());
     }
 }

@@ -1,10 +1,18 @@
 package com.aniket.supportdesk.dto.request;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+
 public class RegisterRequest {
+    @NotBlank(message="First name cannot be null")
     private String firstName;
+    @NotBlank(message="Last name cannot be null")
     private String lastName;
+    @NotBlank(message = "Student email cannot be null")
+    @Email(message = "Student email must be valid")
     private String email;
     private String password;
+    @NotBlank
     private String role;
 
     public String getFirstName() {
