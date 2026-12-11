@@ -16,6 +16,20 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ExceptionResponseDto> handleAuthenticationException(AuthenticationException ex, HttpServletRequest request){
+        ExceptionResponseDto response=new ExceptionResponseDto(
+                LocalDateTime.now(),
+                HttpStatus.UNAUTHORIZED.value(),
+                HttpStatus.UNAUTHORIZED.getReasonPhrase(),
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.
+                status(HttpStatus.UNAUTHORIZED)
+                .body(response);
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ExceptionResponseDto> handleInvalidCredentialsException(InvalidCredentialsException ex, HttpServletRequest request){
         ExceptionResponseDto response=new ExceptionResponseDto(

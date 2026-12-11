@@ -1,13 +1,16 @@
+
 package com.aniket.supportdesk.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
 public class LoginRequest {
-    @NotBlank(message = "Student email cannot be null")
-    @Email(message = "Student email must be valid")
+
+    @NotBlank(message = "Email is required")
+    @Email(message = "Enter a valid email")
     private String email;
 
+    @NotBlank(message = "Password is required")
     private String password;
 
     public String getEmail() {

@@ -13,6 +13,7 @@ public class Users {
     private String firstName;
     private String lastName;
     private String userName;
+    @Column(nullable = false, unique = true)
     private String email;
     private String password;
 
