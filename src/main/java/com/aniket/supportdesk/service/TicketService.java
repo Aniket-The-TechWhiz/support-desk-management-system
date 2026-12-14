@@ -1,4 +1,3 @@
-
 package com.aniket.supportdesk.service;
 
 import com.aniket.supportdesk.dto.request.TicketCreateRequest;
@@ -12,15 +11,15 @@ import com.aniket.supportdesk.exception.ResourceNotFoundException;
 import com.aniket.supportdesk.repository.CategoryRepository;
 import com.aniket.supportdesk.repository.TicketRepository;
 import com.aniket.supportdesk.repository.UserRepository;
-
+import com.aniket.supportdesk.util.TicketNumberGenerator;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.time.Year;
 import java.util.Locale;
-import java.util.UUID;
 
 @Service
 public class TicketService {
@@ -28,92 +27,65 @@ public class TicketService {
     private final TicketRepository ticketRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
+    private final TicketNumberGenerator ticketNumberGenerator;
 
     public TicketService(
             TicketRepository ticketRepository,
             UserRepository userRepository,
-            CategoryRepository categoryRepository
+            CategoryRepository categoryRepository,
+            TicketNumberGenerator ticketNumberGenerator
     ) {
         this.ticketRepository = ticketRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
+        this.ticketNumberGenerator = ticketNumberGenerator;
     }
 
-    // CREATE TICKET
     @Transactional
     public TicketResponse createTicket(TicketCreateRequest request) {
+        // 1. Validate & extract authenticated user
+        Users currentUser = getAuthenticatedUser();
 
-        // 1. Get logged-in user's email from JWT
-        String email = SecurityContextHolder
-                .getContext()
-                .getAuthentication()
-                .getName();
+        // 2. Fetch category (ensure category is active if your entity supports isActive)
+        Category category = categoryRepository.findById(request.getCategoryId().longValue())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Category not found with id: " + request.getCategoryId()
+                ));
 
-        // 2. Fetch current user
-        Users currentUser = userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("User not found")
-                );
+        // 3. Build Ticket entity
+        Ticket ticket = buildNewTicket(request, currentUser, category);
 
-        // 3. Fetch category
-        Category category = categoryRepository.findById(
-                request.getCategoryId().longValue()
-        ).orElseThrow(() ->
-                new ResourceNotFoundException("Category not found")
-        );
-
-        // 4. Map request to Ticket entity
-        Ticket ticket = mapToTicket(request, currentUser, category);
-
-        // 5. Save ticket
+        // 4. Persist to database
         Ticket savedTicket = ticketRepository.save(ticket);
 
-        // 6. Map saved entity to response
+        // 5. Return mapped DTO
         return mapToResponse(savedTicket);
     }
 
+    private Users getAuthenticatedUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated() || authentication.getName() == null) {
+            throw new AccessDeniedException("User is not authenticated");
+        }
 
-    // MAP REQUEST DTO TO TICKET ENTITY
-    private Ticket mapToTicket(
-            TicketCreateRequest request,
-            Users currentUser,
-            Category category
-    ) {
+        String email = authentication.getName();
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found: " + email));
+    }
+
+    private Ticket buildNewTicket(TicketCreateRequest request, Users currentUser, Category category) {
+        LocalDateTime now = LocalDateTime.now();
 
         Ticket ticket = new Ticket();
-
+        ticket.setTicket_number(ticketNumberGenerator.generateTicketNumber());
         ticket.setTitle(request.getTitle().trim());
-
         ticket.setDescription(request.getDescription().trim());
-
-        ticket.setPriority(
-                TicketPriority.valueOf(
-                        request.getPriority().toUpperCase(Locale.ROOT)
-                )
-        );
-
-        // Default status for new ticket
+        ticket.setPriority(TicketPriority.valueOf(request.getPriority().trim().toUpperCase(Locale.ROOT)));
         ticket.setStatus(TicketStatus.OPEN);
 
-        // Set relationships
         ticket.setCreated_by(currentUser);
-
         ticket.setCategory_id(category);
-
-        // No agent assigned initially
         ticket.setAssigned_to(null);
-
-        // Generate unique ticket number
-        String ticketNumber = "TKT-" + Year.now().getValue()
-                + "-" + UUID.randomUUID()
-                .toString()
-                .substring(0, 8)
-                .toUpperCase(Locale.ROOT);
-
-        ticket.setTicket_number(ticketNumber);
-
-        // Set timestamps
-        LocalDateTime now = LocalDateTime.now();
 
         ticket.setCreated_at(now);
         ticket.setUpdated_at(now);
@@ -121,42 +93,35 @@ public class TicketService {
         return ticket;
     }
 
-
-    // MAP TICKET ENTITY TO RESPONSE DTO
     private TicketResponse mapToResponse(Ticket ticket) {
-
         TicketResponse response = new TicketResponse();
-
         response.setId(ticket.getId());
-
         response.setTicketNumber(ticket.getTicket_number());
-
         response.setTitle(ticket.getTitle());
-
         response.setDescription(ticket.getDescription());
-
         response.setPriority(ticket.getPriority().name());
-
         response.setStatus(ticket.getStatus().name());
 
-        response.setCategoryId(ticket.getCategory_id().getId());
+        if (ticket.getCategory_id() != null) {
+            response.setCategoryId(ticket.getCategory_id().getId());
+            response.setCategoryName(ticket.getCategory_id().getName());
+        }
 
-        response.setCategoryName(ticket.getCategory_id().getName());
-
-        response.setCreatedById(ticket.getCreated_by().getId());
-
-        response.setCreatedByName(
-                ticket.getCreated_by().getFirstName()
-                        + " "
-                        + ticket.getCreated_by().getLastName()
-        );
+        if (ticket.getCreated_by() != null) {
+            response.setCreatedById(ticket.getCreated_by().getId());
+            response.setCreatedByName(formatFullName(ticket.getCreated_by()));
+        }
 
         response.setCreatedAt(ticket.getCreated_at());
-
         response.setUpdatedAt(ticket.getUpdated_at());
-
         response.setVersion(ticket.getVersion());
 
         return response;
+    }
+
+    private String formatFullName(Users user) {
+        String first = user.getFirstName() != null ? user.getFirstName().trim() : "";
+        String last = user.getLastName() != null ? user.getLastName().trim() : "";
+        return (first + " " + last).trim();
     }
 }
