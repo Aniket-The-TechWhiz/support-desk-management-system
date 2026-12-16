@@ -5,6 +5,7 @@ import com.aniket.supportdesk.dto.response.TicketResponse;
 import com.aniket.supportdesk.entity.Category;
 import com.aniket.supportdesk.entity.Ticket;
 import com.aniket.supportdesk.entity.Users;
+import com.aniket.supportdesk.enums.Roles;
 import com.aniket.supportdesk.enums.TicketPriority;
 import com.aniket.supportdesk.enums.TicketStatus;
 import com.aniket.supportdesk.exception.ResourceNotFoundException;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -123,5 +125,27 @@ public class TicketService {
         String first = user.getFirstName() != null ? user.getFirstName().trim() : "";
         String last = user.getLastName() != null ? user.getLastName().trim() : "";
         return (first + " " + last).trim();
+    }
+
+
+    @Transactional(readOnly = true)
+    public List<TicketResponse> getAccessibleTickets(String type) {
+        Users currentUser = getAuthenticatedUser();
+        String filter = (type != null) ? type.trim().toUpperCase(Locale.ROOT) : "ALL";
+        List<Ticket> tickets;
+        if("CREATED".equals(filter)){
+            tickets=ticketRepository.findCreatedByUser(currentUser.getId());
+        }else if("ASSIGNED".equals(filter) && currentUser.getRole()!= Roles.CUSTOMER){
+            tickets = ticketRepository.findAssignedToUser(currentUser.getId());
+        }else {
+            tickets = switch (currentUser.getRole()) {
+                case ADMIN -> ticketRepository.findAllOrderByCreatedAtDesc();
+                case AGENT -> ticketRepository.findAgentAccessibleTickets(currentUser.getId());
+                case CUSTOMER -> ticketRepository.findCreatedByUser(currentUser.getId());
+            };
+        }
+        return tickets.stream()
+                .map(this::mapToResponse)
+                .toList();
     }
 }

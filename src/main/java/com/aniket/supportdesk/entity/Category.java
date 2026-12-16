@@ -19,6 +19,16 @@ public class Category {
     @Column(nullable = false)
     private Boolean active = true;
 
+    public Category() {
+    }
+
+    public Category(Long id, String name, String description, Boolean active) {
+        this.id = id;
+        this.name = name;
+        this.description = description;
+        this.active = active;
+    }
+
     public Long getId() {
         return id;
     }
