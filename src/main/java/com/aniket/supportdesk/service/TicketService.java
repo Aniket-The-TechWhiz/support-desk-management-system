@@ -148,4 +148,34 @@ public class TicketService {
                 .map(this::mapToResponse)
                 .toList();
     }
+
+    @Transactional(readOnly = true)
+    public TicketResponse getTicketDetails(Long tkt_id) {
+        Users currentUser = getAuthenticatedUser();
+
+        Ticket ticket = ticketRepository.findById(tkt_id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found with id: " + tkt_id));
+
+        if (!hasAccess(currentUser, ticket)) {
+            throw new AccessDeniedException("You do not have permission to view this ticket");
+        }
+
+        return mapToResponse(ticket);
+    }
+
+    private boolean hasAccess(Users user, Ticket ticket) {
+        Long userId = user.getId();
+
+        boolean isCreator = ticket.getCreated_by() != null
+                && ticket.getCreated_by().getId().equals(userId);
+
+        boolean isAssignee = ticket.getAssigned_to() != null
+                && ticket.getAssigned_to().getId().equals(userId);
+
+        return switch (user.getRole()) {
+            case ADMIN -> true;
+            case AGENT -> isCreator || isAssignee;
+            case CUSTOMER -> isCreator;
+        };
+    }
 }

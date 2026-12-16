@@ -32,4 +32,9 @@ public class TicketController {
         List<TicketResponse> tickets = ticketService.getAccessibleTickets(type);
         return ResponseEntity.ok(tickets);
     }
+    @GetMapping("/{tkt_id}")
+    public ResponseEntity<TicketResponse> getTicketDetails(@PathVariable Long tkt_id){
+        TicketResponse response=ticketService.getTicketDetails(tkt_id);
+        return ResponseEntity.ok().body(response);
+    }
 }
