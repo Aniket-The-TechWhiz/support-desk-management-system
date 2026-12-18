@@ -3,6 +3,7 @@ package com.aniket.supportdesk.service;
 
 import com.aniket.supportdesk.dto.request.LoginRequest;
 import com.aniket.supportdesk.dto.request.RegisterRequest;
+import com.aniket.supportdesk.dto.response.AgentResponse;
 import com.aniket.supportdesk.dto.response.AuthResponse;
 import com.aniket.supportdesk.dto.response.ProfileResponse;
 
@@ -28,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -145,6 +147,49 @@ public class AuthService {
         return mapToProfileResponse(user);
     }
 
+    @Transactional
+    public AgentResponse createAgent(RegisterRequest request) {
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+
+        if (userRepository.existsByEmail(email)) {
+            throw new DuplicateResourceException("User with this email already exists");
+        }
+
+        Users agent = mapToUsers(request);
+        agent.setEmail(email);
+        agent.setPassword(passwordEncoder.encode(request.getPassword()));
+        agent.setRole(Roles.AGENT);
+        agent.setActive(Boolean.TRUE);
+
+        LocalDateTime now = LocalDateTime.now();
+        agent.setCreatedAt(now);
+        agent.setUpdatedAt(now);
+
+        Users savedAgent = userRepository.save(agent);
+        return mapToAgentResponse(savedAgent);
+    }
+
+    // LIST ALL AGENTS (Admin only)
+    @Transactional(readOnly = true)
+    public List<AgentResponse> getAllAgents() {
+        return userRepository.findByRole(Roles.AGENT)
+                .stream()
+                .map(this::mapToAgentResponse)
+                .toList();
+    }
+
+    private AgentResponse mapToAgentResponse(Users user) {
+        AgentResponse response = new AgentResponse();
+        response.setId(user.getId());
+        response.setFirstName(user.getFirstName());
+        response.setLastName(user.getLastName());
+        response.setUserName(user.getUserName());
+        response.setEmail(user.getEmail());
+        response.setRole(user.getRole().name());
+        response.setActive(user.getActive());
+        response.setCreatedAt(user.getCreatedAt());
+        return response;
+    }
 
     // MAP REQUEST TO ENTITY
     private Users mapToUsers(RegisterRequest request) {

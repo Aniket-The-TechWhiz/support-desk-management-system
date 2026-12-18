@@ -1,6 +1,8 @@
 package com.aniket.supportdesk.repository;
 
 import com.aniket.supportdesk.entity.Ticket;
+import com.aniket.supportdesk.enums.TicketPriority;
+import com.aniket.supportdesk.enums.TicketStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -50,4 +52,10 @@ public interface TicketRepository
 """)
     Optional<Ticket> findByIdWithDetails(@Param("id") Long id);
 
+    long countByStatus(TicketStatus status);
+
+    long countByPriority(TicketPriority priority);
+
+    @Query("SELECT COUNT(t) FROM Ticket t WHERE t.assigned_to IS NULL")
+    long countUnassignedTickets();
 }

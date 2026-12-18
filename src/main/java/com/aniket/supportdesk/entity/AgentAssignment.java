@@ -27,4 +27,52 @@ public class AgentAssignment {
     private LocalDateTime assignedAt;
 
     private LocalDateTime unassignedAt;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public Ticket getTicket() {
+        return ticket;
+    }
+
+    public void setTicket(Ticket ticket) {
+        this.ticket = ticket;
+    }
+
+    public Users getAgent() {
+        return agent;
+    }
+
+    public void setAgent(Users agent) {
+        this.agent = agent;
+    }
+
+    public Users getAssignedBy() {
+        return assignedBy;
+    }
+
+    public void setAssignedBy(Users assignedBy) {
+        this.assignedBy = assignedBy;
+    }
+
+    public LocalDateTime getAssignedAt() {
+        return assignedAt;
+    }
+
+    public void setAssignedAt(LocalDateTime assignedAt) {
+        this.assignedAt = assignedAt;
+    }
+
+    public LocalDateTime getUnassignedAt() {
+        return unassignedAt;
+    }
+
+    public void setUnassignedAt(LocalDateTime unassignedAt) {
+        this.unassignedAt = unassignedAt;
+    }
 }
