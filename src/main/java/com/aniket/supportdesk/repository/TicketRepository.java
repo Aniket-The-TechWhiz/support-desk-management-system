@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface TicketRepository
         extends JpaRepository<Ticket, Long> {
@@ -39,4 +40,14 @@ public interface TicketRepository
         ORDER BY t.created_at DESC
     """)
     List<Ticket> findAllOrderByCreatedAtDesc();
+
+    @Query("""
+    SELECT t FROM Ticket t
+    JOIN FETCH t.created_by
+    LEFT JOIN FETCH t.assigned_to
+    JOIN FETCH t.category_id
+    WHERE t.id = :id
+""")
+    Optional<Ticket> findByIdWithDetails(@Param("id") Long id);
+
 }

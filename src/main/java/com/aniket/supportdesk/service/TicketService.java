@@ -1,6 +1,11 @@
+
 package com.aniket.supportdesk.service;
 
+import com.aniket.supportdesk.dto.request.PriorityUpdateRequest;
+import com.aniket.supportdesk.dto.request.StatusUpdateRequest;
 import com.aniket.supportdesk.dto.request.TicketCreateRequest;
+import com.aniket.supportdesk.dto.request.TicketUpdateRequest;
+import com.aniket.supportdesk.dto.response.TicketDetailResponse;
 import com.aniket.supportdesk.dto.response.TicketResponse;
 import com.aniket.supportdesk.entity.Category;
 import com.aniket.supportdesk.entity.Ticket;
@@ -8,6 +13,7 @@ import com.aniket.supportdesk.entity.Users;
 import com.aniket.supportdesk.enums.Roles;
 import com.aniket.supportdesk.enums.TicketPriority;
 import com.aniket.supportdesk.enums.TicketStatus;
+import com.aniket.supportdesk.exception.InvalidTicketStateException;
 import com.aniket.supportdesk.exception.ResourceNotFoundException;
 import com.aniket.supportdesk.repository.CategoryRepository;
 import com.aniket.supportdesk.repository.TicketRepository;
@@ -45,44 +51,310 @@ public class TicketService {
 
     @Transactional
     public TicketResponse createTicket(TicketCreateRequest request) {
-        // 1. Validate & extract authenticated user
         Users currentUser = getAuthenticatedUser();
 
-        // 2. Fetch category (ensure category is active if your entity supports isActive)
-        Category category = categoryRepository.findById(request.getCategoryId().longValue())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Category not found with id: " + request.getCategoryId()
-                ));
+        Category category = categoryRepository.findById(
+                request.getCategoryId().longValue()
+        ).orElseThrow(() -> new ResourceNotFoundException(
+                "Category not found with id: " + request.getCategoryId()
+        ));
 
-        // 3. Build Ticket entity
         Ticket ticket = buildNewTicket(request, currentUser, category);
-
-        // 4. Persist to database
         Ticket savedTicket = ticketRepository.save(ticket);
 
-        // 5. Return mapped DTO
+        return mapToResponse(savedTicket);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TicketResponse> getAccessibleTickets(String type) {
+        Users currentUser = getAuthenticatedUser();
+
+        String filter = (type != null)
+                ? type.trim().toUpperCase(Locale.ROOT)
+                : "ALL";
+
+        List<Ticket> tickets;
+
+        if ("CREATED".equals(filter)) {
+            tickets = ticketRepository.findCreatedByUser(currentUser.getId());
+
+        } else if ("ASSIGNED".equals(filter)) {
+
+            if (currentUser.getRole() == Roles.CUSTOMER) {
+                throw new AccessDeniedException(
+                        "Customers do not have assigned tickets"
+                );
+            }
+
+            tickets = ticketRepository.findAssignedToUser(currentUser.getId());
+
+        } else {
+            tickets = switch (currentUser.getRole()) {
+                case ADMIN -> ticketRepository.findAllOrderByCreatedAtDesc();
+                case AGENT -> ticketRepository.findAgentAccessibleTickets(
+                        currentUser.getId()
+                );
+                case CUSTOMER -> ticketRepository.findCreatedByUser(
+                        currentUser.getId()
+                );
+            };
+        }
+
+        return tickets.stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public TicketDetailResponse getTicketDetails(Long tktId) {
+        Users currentUser = getAuthenticatedUser();
+
+        Ticket ticket = ticketRepository.findByIdWithDetails(tktId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Ticket not found with id: " + tktId
+                ));
+
+        if (!hasAccess(currentUser, ticket)) {
+            throw new AccessDeniedException(
+                    "You do not have permission to view this ticket"
+            );
+        }
+
+        return mapToDetailResponse(ticket);
+    }
+
+    @Transactional
+    public TicketResponse updateOwnTicket(
+            Long tktId,
+            TicketUpdateRequest request
+    ) {
+        Users currentUser = getAuthenticatedUser();
+
+        Ticket ticket = ticketRepository.findByIdWithDetails(tktId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Ticket not found with id: " + tktId
+                ));
+
+        boolean isOwner = ticket.getCreated_by() != null
+                && ticket.getCreated_by().getId().equals(currentUser.getId());
+
+        if (!isOwner) {
+            throw new AccessDeniedException(
+                    "You can only update tickets that you created"
+            );
+        }
+
+        if (ticket.getStatus() == TicketStatus.CLOSED
+                || ticket.getStatus() == TicketStatus.RESOLVED) {
+            throw new InvalidTicketStateException(
+                    "Cannot update ticket in " + ticket.getStatus()
+                            + " state. Reopen it first."
+            );
+        }
+
+        Category category = categoryRepository.findById(
+                request.getCategoryId().longValue()
+        ).orElseThrow(() -> new ResourceNotFoundException(
+                "Category not found with id: " + request.getCategoryId()
+        ));
+
+        ticket.setTitle(request.getTitle().trim());
+        ticket.setDescription(request.getDescription().trim());
+        ticket.setPriority(
+                TicketPriority.valueOf(
+                        request.getPriority().trim().toUpperCase(Locale.ROOT)
+                )
+        );
+        ticket.setCategory_id(category);
+        ticket.setUpdated_at(LocalDateTime.now());
+
+        Ticket updatedTicket = ticketRepository.save(ticket);
+
+        return mapToResponse(updatedTicket);
+    }
+
+    @Transactional
+    public TicketResponse updateTicketStatus(
+            Long tktId,
+            StatusUpdateRequest request
+    ) {
+        Users currentUser = getAuthenticatedUser();
+
+        if (currentUser.getRole() == Roles.CUSTOMER) {
+            throw new AccessDeniedException(
+                    "Customers are not allowed to change ticket status"
+            );
+        }
+
+        Ticket ticket = ticketRepository.findByIdWithDetails(tktId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Ticket not found with id: " + tktId
+                ));
+
+        if (currentUser.getRole() == Roles.AGENT) {
+            boolean isAssignedAgent = ticket.getAssigned_to() != null
+                    && ticket.getAssigned_to().getId()
+                    .equals(currentUser.getId());
+
+            if (!isAssignedAgent) {
+                throw new AccessDeniedException(
+                        "You can only update status for tickets assigned to you"
+                );
+            }
+        }
+
+        TicketStatus newStatus = TicketStatus.valueOf(
+                request.getStatus().trim().toUpperCase(Locale.ROOT)
+        );
+
+        TicketStatus currentStatus = ticket.getStatus();
+
+        validateStatusTransition(currentStatus, newStatus);
+
+        LocalDateTime now = LocalDateTime.now();
+
+        ticket.setStatus(newStatus);
+        ticket.setUpdated_at(now);
+
+        if (newStatus == TicketStatus.RESOLVED) {
+            ticket.setResolved_at(now);
+
+        } else if (newStatus == TicketStatus.CLOSED) {
+
+            if (ticket.getResolved_at() == null) {
+                ticket.setResolved_at(now);
+            }
+
+            ticket.setClosed_at(now);
+        }
+
+        Ticket savedTicket = ticketRepository.save(ticket);
+
+        return mapToResponse(savedTicket);
+    }
+
+    @Transactional
+    public TicketResponse updateTicketPriority(
+            Long tktId,
+            PriorityUpdateRequest request
+    ) {
+        Users currentUser = getAuthenticatedUser();
+
+        Ticket ticket = ticketRepository.findByIdWithDetails(tktId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Ticket not found with id: " + tktId
+                ));
+
+        if (!hasAccess(currentUser, ticket)) {
+            throw new AccessDeniedException(
+                    "You do not have permission to change this ticket's priority"
+            );
+        }
+
+        if (ticket.getStatus() == TicketStatus.RESOLVED
+                || ticket.getStatus() == TicketStatus.CLOSED) {
+            throw new InvalidTicketStateException(
+                    "Cannot change priority for a ticket in "
+                            + ticket.getStatus() + " state"
+            );
+        }
+
+        TicketPriority newPriority = TicketPriority.valueOf(
+                request.getPriority().trim().toUpperCase(Locale.ROOT)
+        );
+
+        if (ticket.getPriority() == newPriority) {
+            throw new InvalidTicketStateException(
+                    "Ticket priority is already " + newPriority
+            );
+        }
+
+        ticket.setPriority(newPriority);
+        ticket.setUpdated_at(LocalDateTime.now());
+
+        Ticket savedTicket = ticketRepository.save(ticket);
+
+        return mapToResponse(savedTicket);
+    }
+
+    @Transactional
+    public TicketResponse reopenTicket(Long tktId) {
+        Users currentUser = getAuthenticatedUser();
+
+        Ticket ticket = ticketRepository.findByIdWithDetails(tktId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Ticket not found with id: " + tktId
+                ));
+
+        boolean isCreator = ticket.getCreated_by() != null
+                && ticket.getCreated_by().getId().equals(currentUser.getId());
+
+        boolean isAdmin = currentUser.getRole() == Roles.ADMIN;
+
+        if (!isCreator && !isAdmin) {
+            throw new AccessDeniedException(
+                    "Only the ticket creator or an admin can reopen this ticket"
+            );
+        }
+
+        if (ticket.getStatus() != TicketStatus.RESOLVED
+                && ticket.getStatus() != TicketStatus.CLOSED) {
+            throw new InvalidTicketStateException(
+                    "Only RESOLVED or CLOSED tickets can be reopened. "
+                            + "Current status: " + ticket.getStatus()
+            );
+        }
+
+        ticket.setStatus(TicketStatus.OPEN);
+        ticket.setResolved_at(null);
+        ticket.setClosed_at(null);
+        ticket.setUpdated_at(LocalDateTime.now());
+
+        Ticket savedTicket = ticketRepository.save(ticket);
+
         return mapToResponse(savedTicket);
     }
 
     private Users getAuthenticatedUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || authentication.getName() == null) {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || authentication.getName() == null) {
             throw new AccessDeniedException("User is not authenticated");
         }
 
         String email = authentication.getName();
+
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found: " + email));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Authenticated user not found: " + email
+                ));
     }
 
-    private Ticket buildNewTicket(TicketCreateRequest request, Users currentUser, Category category) {
+    private Ticket buildNewTicket(
+            TicketCreateRequest request,
+            Users currentUser,
+            Category category
+    ) {
         LocalDateTime now = LocalDateTime.now();
 
         Ticket ticket = new Ticket();
-        ticket.setTicket_number(ticketNumberGenerator.generateTicketNumber());
+
+        ticket.setTicket_number(
+                ticketNumberGenerator.generateTicketNumber()
+        );
+
         ticket.setTitle(request.getTitle().trim());
         ticket.setDescription(request.getDescription().trim());
-        ticket.setPriority(TicketPriority.valueOf(request.getPriority().trim().toUpperCase(Locale.ROOT)));
+
+        ticket.setPriority(
+                TicketPriority.valueOf(
+                        request.getPriority().trim().toUpperCase(Locale.ROOT)
+                )
+        );
+
         ticket.setStatus(TicketStatus.OPEN);
 
         ticket.setCreated_by(currentUser);
@@ -97,6 +369,7 @@ public class TicketService {
 
     private TicketResponse mapToResponse(Ticket ticket) {
         TicketResponse response = new TicketResponse();
+
         response.setId(ticket.getId());
         response.setTicketNumber(ticket.getTicket_number());
         response.setTitle(ticket.getTitle());
@@ -111,7 +384,9 @@ public class TicketService {
 
         if (ticket.getCreated_by() != null) {
             response.setCreatedById(ticket.getCreated_by().getId());
-            response.setCreatedByName(formatFullName(ticket.getCreated_by()));
+            response.setCreatedByName(
+                    formatFullName(ticket.getCreated_by())
+            );
         }
 
         response.setCreatedAt(ticket.getCreated_at());
@@ -122,45 +397,15 @@ public class TicketService {
     }
 
     private String formatFullName(Users user) {
-        String first = user.getFirstName() != null ? user.getFirstName().trim() : "";
-        String last = user.getLastName() != null ? user.getLastName().trim() : "";
+        String first = user.getFirstName() != null
+                ? user.getFirstName().trim()
+                : "";
+
+        String last = user.getLastName() != null
+                ? user.getLastName().trim()
+                : "";
+
         return (first + " " + last).trim();
-    }
-
-
-    @Transactional(readOnly = true)
-    public List<TicketResponse> getAccessibleTickets(String type) {
-        Users currentUser = getAuthenticatedUser();
-        String filter = (type != null) ? type.trim().toUpperCase(Locale.ROOT) : "ALL";
-        List<Ticket> tickets;
-        if("CREATED".equals(filter)){
-            tickets=ticketRepository.findCreatedByUser(currentUser.getId());
-        }else if("ASSIGNED".equals(filter) && currentUser.getRole()!= Roles.CUSTOMER){
-            tickets = ticketRepository.findAssignedToUser(currentUser.getId());
-        }else {
-            tickets = switch (currentUser.getRole()) {
-                case ADMIN -> ticketRepository.findAllOrderByCreatedAtDesc();
-                case AGENT -> ticketRepository.findAgentAccessibleTickets(currentUser.getId());
-                case CUSTOMER -> ticketRepository.findCreatedByUser(currentUser.getId());
-            };
-        }
-        return tickets.stream()
-                .map(this::mapToResponse)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public TicketResponse getTicketDetails(Long tkt_id) {
-        Users currentUser = getAuthenticatedUser();
-
-        Ticket ticket = ticketRepository.findById(tkt_id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found with id: " + tkt_id));
-
-        if (!hasAccess(currentUser, ticket)) {
-            throw new AccessDeniedException("You do not have permission to view this ticket");
-        }
-
-        return mapToResponse(ticket);
     }
 
     private boolean hasAccess(Users user, Ticket ticket) {
@@ -177,5 +422,78 @@ public class TicketService {
             case AGENT -> isCreator || isAssignee;
             case CUSTOMER -> isCreator;
         };
+    }
+
+    private TicketDetailResponse mapToDetailResponse(Ticket ticket) {
+        TicketDetailResponse dto = new TicketDetailResponse();
+
+        dto.setId(ticket.getId());
+        dto.setTicketNumber(ticket.getTicket_number());
+        dto.setTitle(ticket.getTitle());
+        dto.setDescription(ticket.getDescription());
+        dto.setPriority(ticket.getPriority().name());
+        dto.setStatus(ticket.getStatus().name());
+
+        dto.setCategoryId(ticket.getCategory_id().getId());
+        dto.setCategoryName(ticket.getCategory_id().getName());
+
+        dto.setCreatedById(ticket.getCreated_by().getId());
+        dto.setCreatedByName(
+                formatFullName(ticket.getCreated_by())
+        );
+
+        if (ticket.getAssigned_to() != null) {
+            dto.setAssignedToId(ticket.getAssigned_to().getId());
+            dto.setAssignedToName(
+                    formatFullName(ticket.getAssigned_to())
+            );
+        }
+
+        dto.setCreatedAt(ticket.getCreated_at());
+        dto.setUpdatedAt(ticket.getUpdated_at());
+        dto.setResolvedAt(ticket.getResolved_at());
+        dto.setClosedAt(ticket.getClosed_at());
+        dto.setVersion(ticket.getVersion());
+
+        return dto;
+    }
+
+    private void validateStatusTransition(
+            TicketStatus current,
+            TicketStatus next
+    ) {
+        if (current == next) {
+            throw new InvalidTicketStateException(
+                    "Ticket is already in " + current + " status"
+            );
+        }
+
+        boolean isValid = switch (current) {
+
+            case OPEN -> next == TicketStatus.IN_PROGRESS
+                    || next == TicketStatus.PENDING
+                    || next == TicketStatus.RESOLVED
+                    || next == TicketStatus.CLOSED;
+
+            case IN_PROGRESS -> next == TicketStatus.PENDING
+                    || next == TicketStatus.RESOLVED
+                    || next == TicketStatus.CLOSED;
+
+            case PENDING -> next == TicketStatus.IN_PROGRESS
+                    || next == TicketStatus.RESOLVED
+                    || next == TicketStatus.CLOSED;
+
+            case RESOLVED -> next == TicketStatus.CLOSED
+                    || next == TicketStatus.IN_PROGRESS;
+
+            case CLOSED -> false;
+        };
+
+        if (!isValid) {
+            throw new InvalidTicketStateException(
+                    "Cannot transition ticket from "
+                            + current + " to " + next
+            );
+        }
     }
 }

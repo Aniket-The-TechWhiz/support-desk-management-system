@@ -5,6 +5,8 @@ import com.aniket.supportdesk.dto.exception.ValidationExceptionResponseDto;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -16,59 +18,47 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(AuthenticationException.class)
-    public ResponseEntity<ExceptionResponseDto> handleAuthenticationException(AuthenticationException ex, HttpServletRequest request){
-        ExceptionResponseDto response=new ExceptionResponseDto(
-                LocalDateTime.now(),
-                HttpStatus.UNAUTHORIZED.value(),
-                HttpStatus.UNAUTHORIZED.getReasonPhrase(),
-                ex.getMessage(),
-                request.getRequestURI()
-        );
-        return ResponseEntity.
-                status(HttpStatus.UNAUTHORIZED)
-                .body(response);
+    @ExceptionHandler({AuthenticationException.class, InvalidCredentialsException.class})
+    public ResponseEntity<ExceptionResponseDto> handleUnauthorized(
+            RuntimeException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage(), request);
     }
 
-    @ExceptionHandler(InvalidCredentialsException.class)
-    public ResponseEntity<ExceptionResponseDto> handleInvalidCredentialsException(InvalidCredentialsException ex, HttpServletRequest request){
-        ExceptionResponseDto response=new ExceptionResponseDto(
-                LocalDateTime.now(),
-                HttpStatus.UNAUTHORIZED.value(),
-                HttpStatus.UNAUTHORIZED.getReasonPhrase(),
-                ex.getMessage(),
-                request.getRequestURI()
-        );
-        return ResponseEntity.
-                status(HttpStatus.UNAUTHORIZED)
-                .body(response);
+    @ExceptionHandler({AccessDeniedException.class, UnauthorizedException.class})
+    public ResponseEntity<ExceptionResponseDto> handleForbidden(
+            RuntimeException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.FORBIDDEN, ex.getMessage(), request);
     }
 
-    @ExceptionHandler(DuplicateResourceException.class)
-    public ResponseEntity<ExceptionResponseDto> handleDuplicateResourceException(DuplicateResourceException ex,HttpServletRequest request){
-        ExceptionResponseDto response=new ExceptionResponseDto(
-                LocalDateTime.now(),
-                HttpStatus.CONFLICT.value(),
-                HttpStatus.CONFLICT.getReasonPhrase(),
-                ex.getMessage(),
-                request.getRequestURI()
-        );
-        return ResponseEntity.
-                status(HttpStatus.CONFLICT)
-                .body(response);
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ExceptionResponseDto> handleNotFound(
+            ResourceNotFoundException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler({
+            DuplicateResourceException.class,
+            InvalidTicketStateException.class,
+            ObjectOptimisticLockingFailureException.class
+    })
+    public ResponseEntity<ExceptionResponseDto> handleConflict(
+            RuntimeException ex, HttpServletRequest request) {
+
+        String message = (ex instanceof ObjectOptimisticLockingFailureException)
+                ? "This ticket was modified by another request. Please refresh and try again."
+                : ex.getMessage();
+
+        return buildResponse(HttpStatus.CONFLICT, message, request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ValidationExceptionResponseDto> handleMethodArgumentNotValidException(MethodArgumentNotValidException ex,HttpServletRequest request){
-        Map<String,String> fieldErrors=new HashMap<>();
-
+    public ResponseEntity<ValidationExceptionResponseDto> handleValidation(
+            MethodArgumentNotValidException ex, HttpServletRequest request) {
+        Map<String, String> fieldErrors = new HashMap<>();
         ex.getBindingResult().getFieldErrors()
-                .forEach(
-                        error->
-                                fieldErrors.put(error.getField(), error.getDefaultMessage())
-                );
+                .forEach(error -> fieldErrors.put(error.getField(), error.getDefaultMessage()));
 
-        ValidationExceptionResponseDto response=new ValidationExceptionResponseDto(
+        ValidationExceptionResponseDto response = new ValidationExceptionResponseDto(
                 LocalDateTime.now(),
                 HttpStatus.BAD_REQUEST.value(),
                 HttpStatus.BAD_REQUEST.getReasonPhrase(),
@@ -76,43 +66,30 @@ public class GlobalExceptionHandler {
                 request.getRequestURI(),
                 fieldErrors
         );
-        return ResponseEntity.
-                status(HttpStatus.BAD_REQUEST)
-                .body(response);
-    }
-
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ExceptionResponseDto> handleResourceNotFoundException(ResourceNotFoundException ex,HttpServletRequest request){
-        ExceptionResponseDto response=new ExceptionResponseDto(
-                LocalDateTime.now(),
-                HttpStatus.NOT_FOUND.value(),
-                HttpStatus.NOT_FOUND.getReasonPhrase(),
-                ex.getMessage(),
-                request.getRequestURI()
-        );
-        return ResponseEntity.
-                status(HttpStatus.NOT_FOUND)
-                .body(response);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<ExceptionResponseDto> handleRuntimeException(RuntimeException ex,HttpServletRequest request){
-        ExceptionResponseDto response=new ExceptionResponseDto(
-                LocalDateTime.now(),
-                HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
-                ex.getMessage(),
-                request.getRequestURI()
-        );
-        return ResponseEntity.
-                status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(response);
+    public ResponseEntity<ExceptionResponseDto> handleRuntimeException(
+            RuntimeException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), request);
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleGenericException(Exception ex){
-        return ResponseEntity.
-                status(HttpStatus.INTERNAL_SERVER_ERROR)
+    public ResponseEntity<String> handleGenericException(Exception ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body("Something went wrong, Please try again later");
+    }
+
+    private ResponseEntity<ExceptionResponseDto> buildResponse(
+            HttpStatus status, String message, HttpServletRequest request) {
+        ExceptionResponseDto response = new ExceptionResponseDto(
+                LocalDateTime.now(),
+                status.value(),
+                status.getReasonPhrase(),
+                message,
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(status).body(response);
     }
 }
