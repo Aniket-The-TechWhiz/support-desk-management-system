@@ -5,7 +5,9 @@ import com.aniket.supportdesk.dto.request.StatusUpdateRequest;
 import com.aniket.supportdesk.dto.request.TicketCreateRequest;
 import com.aniket.supportdesk.dto.request.TicketUpdateRequest;
 import com.aniket.supportdesk.dto.response.TicketDetailResponse;
+import com.aniket.supportdesk.dto.response.TicketHistoryResponse;
 import com.aniket.supportdesk.dto.response.TicketResponse;
+import com.aniket.supportdesk.service.AuditService;
 import com.aniket.supportdesk.service.TicketService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -19,9 +21,11 @@ import java.util.List;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final AuditService auditService;
 
-    public TicketController(TicketService ticketService) {
+    public TicketController(TicketService ticketService,AuditService auditService) {
         this.ticketService = ticketService;
+        this.auditService=auditService;
     }
 
     @PostMapping
@@ -83,5 +87,9 @@ public class TicketController {
     public ResponseEntity<TicketResponse> reopenTicket(@PathVariable("id") Long tktId) {
         TicketResponse response = ticketService.reopenTicket(tktId);
         return ResponseEntity.ok(response);
+    }
+    @GetMapping("/{id}/history")
+    public ResponseEntity<List<TicketHistoryResponse>> getTicketHistory(@PathVariable("id") Long tktId) {
+        return ResponseEntity.ok(auditService.getTicketHistory(tktId));
     }
 }

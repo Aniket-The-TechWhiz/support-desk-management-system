@@ -36,17 +36,20 @@ public class TicketService {
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final TicketNumberGenerator ticketNumberGenerator;
+    private final AuditService auditService;
 
     public TicketService(
             TicketRepository ticketRepository,
             UserRepository userRepository,
             CategoryRepository categoryRepository,
-            TicketNumberGenerator ticketNumberGenerator
+            TicketNumberGenerator ticketNumberGenerator,
+            AuditService auditService
     ) {
         this.ticketRepository = ticketRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
         this.ticketNumberGenerator = ticketNumberGenerator;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -158,17 +161,38 @@ public class TicketService {
                 "Category not found with id: " + request.getCategoryId()
         ));
 
+        // Capture old values before updating
+        String oldTitle = ticket.getTitle();
+        String oldPriority = ticket.getPriority().name();
+        String oldCategory = ticket.getCategory_id().getName();
+
+        TicketPriority newPriority = TicketPriority.valueOf(
+                request.getPriority().trim().toUpperCase(Locale.ROOT)
+        );
+
         ticket.setTitle(request.getTitle().trim());
         ticket.setDescription(request.getDescription().trim());
-        ticket.setPriority(
-                TicketPriority.valueOf(
-                        request.getPriority().trim().toUpperCase(Locale.ROOT)
-                )
-        );
+        ticket.setPriority(newPriority);
         ticket.setCategory_id(category);
         ticket.setUpdated_at(LocalDateTime.now());
 
         Ticket updatedTicket = ticketRepository.save(ticket);
+
+        // Log changes after saving
+        auditService.logChange(
+                updatedTicket, currentUser,
+                "title", oldTitle, updatedTicket.getTitle()
+        );
+
+        auditService.logChange(
+                updatedTicket, currentUser,
+                "priority", oldPriority, newPriority.name()
+        );
+
+        auditService.logChange(
+                updatedTicket, currentUser,
+                "category", oldCategory, category.getName()
+        );
 
         return mapToResponse(updatedTicket);
     }
@@ -230,6 +254,15 @@ public class TicketService {
 
         Ticket savedTicket = ticketRepository.save(ticket);
 
+        // Audit status transition
+        auditService.logChange(
+                savedTicket,
+                currentUser,
+                "status",
+                currentStatus.name(),
+                newStatus.name()
+        );
+
         return mapToResponse(savedTicket);
     }
 
@@ -269,10 +302,22 @@ public class TicketService {
             );
         }
 
+        // Capture old priority before updating
+        String oldPriority = ticket.getPriority().name();
+
         ticket.setPriority(newPriority);
         ticket.setUpdated_at(LocalDateTime.now());
 
         Ticket savedTicket = ticketRepository.save(ticket);
+
+        // Audit priority change
+        auditService.logChange(
+                savedTicket,
+                currentUser,
+                "priority",
+                oldPriority,
+                newPriority.name()
+        );
 
         return mapToResponse(savedTicket);
     }
@@ -305,12 +350,24 @@ public class TicketService {
             );
         }
 
+        // Capture old status before reopening
+        String oldStatus = ticket.getStatus().name();
+
         ticket.setStatus(TicketStatus.OPEN);
         ticket.setResolved_at(null);
         ticket.setClosed_at(null);
         ticket.setUpdated_at(LocalDateTime.now());
 
         Ticket savedTicket = ticketRepository.save(ticket);
+
+        // Audit reopening
+        auditService.logChange(
+                savedTicket,
+                currentUser,
+                "status",
+                oldStatus,
+                TicketStatus.OPEN.name()
+        );
 
         return mapToResponse(savedTicket);
     }

@@ -18,6 +18,12 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ExceptionResponseDto> handleMaxUploadSize(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex,
+            HttpServletRequest request) {
+        return buildResponse(HttpStatus.PAYLOAD_TOO_LARGE, "File size exceeds maximum limit of 10MB", request);
+    }
     @ExceptionHandler({AuthenticationException.class, InvalidCredentialsException.class})
     public ResponseEntity<ExceptionResponseDto> handleUnauthorized(
             RuntimeException ex, HttpServletRequest request) {
