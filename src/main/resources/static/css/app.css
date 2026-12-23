@@ -1,0 +1,17 @@
+body { background: #f4f6fa; }
+.navbar-brand i { color: #4f8cff; }
+.card { border: 0; box-shadow: 0 1px 3px rgba(16, 24, 40, .08); border-radius: .75rem; }
+.card-header { background: transparent; font-weight: 600; border-bottom: 1px solid #eef0f4; }
+.stat-card .stat-value { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+.stat-card .stat-label { color: #6b7280; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+.stat-card a { text-decoration: none; color: inherit; }
+.table > :not(caption) > * > * { padding-top: .7rem; padding-bottom: .7rem; }
+.ticket-link { font-weight: 600; text-decoration: none; }
+.msg-body { white-space: pre-wrap; word-break: break-word; }
+.comment-internal { background: #fff8e1; border-left: 4px solid #f5b400; }
+.comment-staff { border-left: 4px solid #4f8cff; }
+.comment-customer { border-left: 4px solid #d0d5dd; }
+.auth-wrapper { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
+.auth-card { width: 100%; max-width: 440px; }
+.badge { font-weight: 600; letter-spacing: .02em; }
+.notif-unread { background: #eef4ff; }

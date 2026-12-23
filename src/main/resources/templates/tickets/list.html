@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h3 mb-0" th:text="${pageTitle}">Tickets</h1>
+        <a th:href="@{/customer/tickets/new}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New ticket</a>
+    </div>
+
+    <!-- Filters -->
+    <form th:action="@{${basePath}}" method="get" class="card card-body mb-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Search</label>
+                <input type="text" name="q" class="form-control" placeholder="Title or ticket number" th:value="${criteria.q}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Status</label>
+                <select name="status" class="form-select">
+                    <option value="">All</option>
+                    <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${#strings.replace(s.name(), '_', ' ')}"
+                            th:selected="${criteria.status != null and criteria.status == s}">OPEN</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Priority</label>
+                <select name="priority" class="form-select">
+                    <option value="">All</option>
+                    <option th:each="p : ${priorities}" th:value="${p.name()}" th:text="${p.name()}"
+                            th:selected="${criteria.priority != null and criteria.priority == p}">HIGH</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Category</label>
+                <select name="categoryId" class="form-select">
+                    <option value="">All</option>
+                    <option th:each="c : ${categories}" th:value="${c.id()}" th:text="${c.name()}"
+                            th:selected="${criteria.categoryId != null and criteria.categoryId == c.id()}">Hardware</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2 align-items-center">
+                <div th:if="${adminFilters}" class="d-flex flex-column small">
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" id="overdue" name="overdue" value="true"
+                               th:checked="${criteria.overdue != null and criteria.overdue}">
+                        <label class="form-check-label" for="overdue">Overdue only</label>
+                    </div>
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" id="unassigned" name="type" value="UNASSIGNED"
+                               th:checked="${criteria.type == 'UNASSIGNED'}">
+                        <label class="form-check-label" for="unassigned">Unassigned only</label>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary ms-auto"><i class="bi bi-search"></i> Filter</button>
+                <a th:href="@{${basePath}}" class="btn btn-outline-secondary">Reset</a>
+            </div>
+        </div>
+    </form>
+
+    <!-- Table -->
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Ticket</th><th>Title</th><th>Category</th><th>Priority</th><th>Status</th>
+                    <th>Requester</th><th>Assigned to</th><th>Created</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="t : ${page.content()}">
+                    <td class="text-nowrap"><a class="ticket-link" th:href="@{/tickets/{id}(id=${t.id()})}" th:text="${t.ticketNumber()}">SD-1</a></td>
+                    <td>
+                        <span th:text="${t.title()}">Title</span>
+                        <span th:if="${t.overdue()}" class="badge text-bg-danger ms-1" title="Past its SLA target">Overdue</span>
+                    </td>
+                    <td th:text="${t.categoryName()}">Network</td>
+                    <td><span th:replace="~{fragments/layout :: priority(${t.priority()})}"></span></td>
+                    <td><span th:replace="~{fragments/layout :: status(${t.status()})}"></span></td>
+                    <td th:text="${t.createdByName()}">Name</td>
+                    <td>
+                        <span th:if="${t.assignedToName() != null}" th:text="${t.assignedToName()}">Agent</span>
+                        <span th:if="${t.assignedToName() == null}" class="text-muted">Unassigned</span>
+                    </td>
+                    <td class="text-muted small text-nowrap" th:text="${#temporals.format(t.createdAt(), 'dd MMM yyyy, HH:mm')}">date</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.content())}">
+                    <td colspan="8" class="text-center text-muted py-5">No tickets match your filters.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-transparent d-flex justify-content-between align-items-center">
+            <span class="small text-muted"><span th:text="${page.totalElements()}">0</span> ticket(s)</span>
+            <div th:replace="~{fragments/layout :: pager(${page}, ${basePath}, ${qs})}"></div>
+        </div>
+    </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

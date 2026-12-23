@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Admin dashboard')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <h1 class="h3 mb-4">Support operations overview</h1>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3"><div class="card stat-card"><a th:href="@{/admin/tickets}"><div class="card-body">
+            <div class="stat-label">Total tickets</div><div class="stat-value" th:text="${d.totalTickets()}">0</div></div></a></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><a th:href="@{/admin/tickets(status='OPEN')}"><div class="card-body">
+            <div class="stat-label">Open</div><div class="stat-value text-primary" th:text="${d.openTickets()}">0</div></div></a></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><a th:href="@{/admin/tickets(status='IN_PROGRESS')}"><div class="card-body">
+            <div class="stat-label">In progress</div><div class="stat-value text-warning" th:text="${d.inProgressTickets()}">0</div></div></a></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><a th:href="@{/admin/tickets(status='RESOLVED')}"><div class="card-body">
+            <div class="stat-label">Resolved</div><div class="stat-value text-success" th:text="${d.resolvedTickets()}">0</div></div></a></div></div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3"><div class="card stat-card"><a th:href="@{/admin/tickets(type='UNASSIGNED')}"><div class="card-body">
+            <div class="stat-label">Unassigned</div><div class="stat-value text-info" th:text="${d.unassignedTickets()}">0</div></div></a></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><a th:href="@{/admin/tickets(overdue=true)}"><div class="card-body">
+            <div class="stat-label">Overdue</div><div class="stat-value text-danger" th:text="${d.overdueTickets()}">0</div></div></a></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Avg. resolution time</div>
+            <div class="stat-value" th:text="${d.averageResolutionHours() != null} ? ${d.averageResolutionHours()} + ' h' : '—'">—</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><a th:href="@{/admin/agents}"><div class="card-body">
+            <div class="stat-label">Agents (active / total)</div>
+            <div class="stat-value" th:text="${d.activeAgents() + ' / ' + d.totalAgents()}">0 / 0</div></div></a></div></div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">Tickets by priority</div>
+                <div class="card-body">
+                    <div th:each="e : ${d.ticketsByPriority()}" class="mb-3">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span th:text="${e.key}">HIGH</span><span th:text="${e.value}">0</span></div>
+                        <div class="progress" style="height: 10px;">
+                            <div class="progress-bar"
+                                 th:classappend="${e.key == 'CRITICAL'} ? 'bg-danger' : (${e.key == 'HIGH'} ? 'bg-warning' : (${e.key == 'MEDIUM'} ? 'bg-info' : 'bg-secondary'))"
+                                 th:style="'width:' + (${d.totalTickets() > 0} ? ${e.value * 100 / d.totalTickets()} : 0) + '%'"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">Agent workload</div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-light"><tr><th>Agent</th><th class="text-end">Active</th><th class="text-end">Resolved</th></tr></thead>
+                        <tbody>
+                        <tr th:each="a : ${d.agentWorkload()}">
+                            <td><span th:text="${a.name()}">Agent</span>
+                                <span th:unless="${a.active()}" class="badge text-bg-secondary">inactive</span></td>
+                            <td class="text-end fw-semibold" th:text="${a.activeTickets()}">0</td>
+                            <td class="text-end" th:text="${a.resolvedTickets()}">0</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(d.agentWorkload())}"><td colspan="3" class="text-muted text-center">No agents yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Agent dashboard')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">Hello, <span th:text="${me.firstName}">Agent</span></h1>
+            <p class="text-muted mb-0">Your queue and personal performance.</p>
+        </div>
+        <a th:href="@{/agent/tickets/queue}" class="btn btn-outline-primary"><i class="bi bi-inbox"></i> Unassigned queue
+            <span class="badge text-bg-primary" th:text="${stats.unassignedQueue()}">0</span></a>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Active tickets</div><div class="stat-value text-primary" th:text="${stats.activeTickets()}">0</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Waiting to accept</div><div class="stat-value text-info" th:text="${stats.awaitingAcceptance()}">0</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">High / critical</div><div class="stat-value text-danger" th:text="${stats.highPriorityTickets()}">0</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Resolved by me</div><div class="stat-value text-success" th:text="${stats.resolvedTickets()}">0</div></div></div></div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Average resolution time</div>
+            <div class="stat-value" th:text="${stats.averageResolutionHours() != null} ? ${stats.averageResolutionHours()} + ' h' : '—'">—</div></div></div></div>
+        <div class="col-md-6"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Average customer rating</div>
+            <div class="stat-value"><i class="bi bi-star-fill text-warning"></i>
+                <span th:text="${stats.averageRating() != null} ? ${stats.averageRating()} + ' / 5' : '—'">—</span></div></div></div></div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between">
+            <span>Recently assigned to me</span>
+            <a th:href="@{/agent/tickets}" class="small">View all</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr><th>Ticket</th><th>Title</th><th>Priority</th><th>Status</th><th>Requester</th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${recent}">
+                    <td><a class="ticket-link" th:href="@{/tickets/{id}(id=${t.id()})}" th:text="${t.ticketNumber()}">SD-1</a></td>
+                    <td><span th:text="${t.title()}">Title</span>
+                        <span th:if="${t.overdue()}" class="badge text-bg-danger ms-1">Overdue</span></td>
+                    <td><span th:replace="~{fragments/layout :: priority(${t.priority()})}"></span></td>
+                    <td><span th:replace="~{fragments/layout :: status(${t.status()})}"></span></td>
+                    <td th:text="${t.createdByName()}">Name</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(recent)}"><td colspan="5" class="text-center text-muted py-4">No tickets assigned to you.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

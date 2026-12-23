@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('My dashboard')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div th:replace="~{fragments/layout :: flash}"></div>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">Welcome back, <span th:text="${me.firstName}">there</span></h1>
+            <p class="text-muted mb-0">Here is what is happening with your support requests.</p>
+        </div>
+        <a th:href="@{/customer/tickets/new}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New ticket</a>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Total tickets</div><div class="stat-value" th:text="${stats.totalTickets()}">0</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Open</div><div class="stat-value text-primary" th:text="${stats.openTickets()}">0</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Resolved / closed</div><div class="stat-value text-success" th:text="${stats.resolvedTickets()}">0</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card stat-card"><div class="card-body">
+            <div class="stat-label">Waiting for you</div><div class="stat-value text-warning" th:text="${stats.awaitingYourAction()}">0</div>
+            <div class="small text-muted">Resolved tickets to confirm</div></div></div></div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between">
+            <span>Recent activity</span>
+            <a th:href="@{/customer/tickets}" class="small">View all</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr><th>Ticket</th><th>Title</th><th>Priority</th><th>Status</th><th>Updated</th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${recent}">
+                    <td><a class="ticket-link" th:href="@{/tickets/{id}(id=${t.id()})}" th:text="${t.ticketNumber()}">SD-1</a></td>
+                    <td th:text="${t.title()}">Title</td>
+                    <td><span th:replace="~{fragments/layout :: priority(${t.priority()})}"></span></td>
+                    <td><span th:replace="~{fragments/layout :: status(${t.status()})}"></span></td>
+                    <td class="text-muted small" th:text="${#temporals.format(t.updatedAt(), 'dd MMM yyyy, HH:mm')}">date</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(recent)}"><td colspan="5" class="text-center text-muted py-4">You have not created any tickets yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>
