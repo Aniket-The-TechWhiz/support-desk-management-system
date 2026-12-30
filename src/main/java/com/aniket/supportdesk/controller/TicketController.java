@@ -23,8 +23,7 @@ public class TicketController {
     private final AuditService auditService;
     private final AssignmentService assignmentService;
 
-    public TicketController(TicketService ticketService, AuditService auditService,
-                            AssignmentService assignmentService) {
+    public TicketController(TicketService ticketService, AuditService auditService, AssignmentService assignmentService) {
         this.ticketService = ticketService;
         this.auditService = auditService;
         this.assignmentService = assignmentService;
@@ -86,6 +85,12 @@ public class TicketController {
     @PostMapping("/{id}/reopen")
     public ResponseEntity<TicketResponse> reopenTicket(@PathVariable Long id) {
         return ResponseEntity.ok(ticketService.reopenTicket(id));
+    }
+
+    /** Creator withdraws an unassigned OPEN ticket if they no longer need help. */
+    @PostMapping("/{id}/withdraw")
+    public ResponseEntity<TicketResponse> withdrawTicket(@PathVariable Long id) {
+        return ResponseEntity.ok(ticketService.withdrawTicket(id));
     }
 
     /** Agent accepts an assigned ticket, or takes an unassigned one from the queue. */

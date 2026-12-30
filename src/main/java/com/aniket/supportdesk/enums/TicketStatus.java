@@ -6,5 +6,6 @@ public enum TicketStatus {
     IN_PROGRESS,
     RESOLVED,
     CLOSED,
-    REOPENED
+    REOPENED,
+    WITHDRAWN
 }

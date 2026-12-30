@@ -59,6 +59,7 @@ public class TicketMapper {
                 t.getUpdatedAt(),
                 t.getResolvedAt(),
                 t.getClosedAt(),
+                t.getWithdrawnAt(),
                 t.getRating(),
                 t.getRatingComment(),
                 t.getVersion()

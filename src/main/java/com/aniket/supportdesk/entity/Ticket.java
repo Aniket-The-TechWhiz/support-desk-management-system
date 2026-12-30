@@ -51,6 +51,7 @@ public class Ticket {
     private LocalDateTime updatedAt;
     private LocalDateTime resolvedAt;
     private LocalDateTime closedAt;
+    private LocalDateTime withdrawnAt;
 
     // Customer satisfaction rating (1-5), set once after resolution
     private Integer rating;
@@ -100,6 +101,13 @@ public class Ticket {
     public LocalDateTime getClosedAt() { return closedAt; }
     public void setClosedAt(LocalDateTime closedAt) { this.closedAt = closedAt; }
 
+    public LocalDateTime getWithdrawnAt() {
+        return withdrawnAt;
+    }
+
+    public void setWithdrawnAt(LocalDateTime withdrawnAt) {
+        this.withdrawnAt = withdrawnAt;
+    }
     public Integer getRating() { return rating; }
     public void setRating(Integer rating) { this.rating = rating; }
 

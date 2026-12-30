@@ -1,3 +1,4 @@
+
 package com.aniket.supportdesk.web;
 
 import com.aniket.supportdesk.dto.request.*;
@@ -78,12 +79,18 @@ public class TicketWebController {
 
         List<String> nextStatuses = (admin || (agent && assignee))
                 ? workflowService.nextManualStatuses(TicketStatus.valueOf(status))
-                        .stream().map(Enum::name).toList()
+                .stream().map(Enum::name).toList()
                 : List.of();
 
         boolean canAccept = agent
                 && ((assignee && status.equals("ASSIGNED"))
                 || (ticket.assignedToId() == null && status.equals("OPEN")));
+
+        // Customer can withdraw only their own OPEN, unassigned ticket.
+        boolean canWithdraw = creator
+                && me.getRole() == Roles.CUSTOMER
+                && status.equals("OPEN")
+                && ticket.assignedToId() == null;
 
         model.addAttribute("ticket", ticket);
         model.addAttribute("comments", commentService.getComments(id));
@@ -95,8 +102,10 @@ public class TicketWebController {
         model.addAttribute("nextStatuses", nextStatuses);
         model.addAttribute("canEdit", creator && !finished);
         model.addAttribute("canAccept", canAccept);
+        model.addAttribute("canWithdraw", canWithdraw);
         model.addAttribute("canReopen", status.equals("RESOLVED") && (creator || admin));
-        model.addAttribute("canClose", status.equals("RESOLVED") && creator && me.getRole() == Roles.CUSTOMER);
+        model.addAttribute("canClose",
+                status.equals("RESOLVED") && creator && me.getRole() == Roles.CUSTOMER);
         model.addAttribute("canRate", creator && finished && ticket.rating() == null);
         model.addAttribute("canChangePriority", (admin || (agent && assignee)) && !finished);
         model.addAttribute("canComment", !status.equals("CLOSED"));
@@ -107,6 +116,7 @@ public class TicketWebController {
             model.addAttribute("agents", dashboardService.getAgentWorkload().stream()
                     .filter(AgentWorkloadResponse::active).toList());
         }
+
         return "tickets/detail";
     }
 
@@ -126,19 +136,25 @@ public class TicketWebController {
         model.addAttribute("ticket", ticket);
         model.addAttribute("categories", categoryService.getActiveCategories());
         model.addAttribute("priorities", TicketPriority.values());
+
         return "tickets/edit";
     }
 
     @PostMapping("/tickets/{id}/edit")
-    public String edit(@PathVariable Long id,
-                       @Valid @ModelAttribute("form") TicketUpdateRequest form,
-                       BindingResult result, Model model, RedirectAttributes ra) {
+    public String edit(
+            @PathVariable Long id,
+            @Valid @ModelAttribute("form") TicketUpdateRequest form,
+            BindingResult result,
+            Model model,
+            RedirectAttributes ra
+    ) {
         if (result.hasErrors()) {
             model.addAttribute("ticket", ticketService.getTicketDetails(id));
             model.addAttribute("categories", categoryService.getActiveCategories());
             model.addAttribute("priorities", TicketPriority.values());
             return "tickets/edit";
         }
+
         WebSupport.run(ra, () -> ticketService.updateOwnTicket(id, form), "Ticket updated");
         return "redirect:/tickets/" + id;
     }
@@ -146,36 +162,67 @@ public class TicketWebController {
     // ------------------------------------------------------------------ actions
 
     @PostMapping("/tickets/{id}/comments")
-    public String addComment(@PathVariable Long id,
-                             @Valid @ModelAttribute CommentRequest form,
-                             BindingResult result, RedirectAttributes ra) {
+    public String addComment(
+            @PathVariable Long id,
+            @Valid @ModelAttribute CommentRequest form,
+            BindingResult result,
+            RedirectAttributes ra
+    ) {
         if (result.hasErrors()) {
             ra.addFlashAttribute("error", WebSupport.firstError(result));
         } else {
             WebSupport.run(ra, () -> commentService.addComment(id, form), "Comment added");
         }
+
         return "redirect:/tickets/" + id + "#comments";
     }
 
     @PostMapping("/tickets/{id}/status")
-    public String changeStatus(@PathVariable Long id, @RequestParam String status, RedirectAttributes ra) {
+    public String changeStatus(
+            @PathVariable Long id,
+            @RequestParam String status,
+            RedirectAttributes ra
+    ) {
         StatusUpdateRequest request = new StatusUpdateRequest();
         request.setStatus(status);
+
         WebSupport.run(ra, () -> ticketService.updateTicketStatus(id, request), "Status updated");
         return "redirect:/tickets/" + id;
     }
 
     @PostMapping("/tickets/{id}/priority")
-    public String changePriority(@PathVariable Long id, @RequestParam String priority, RedirectAttributes ra) {
+    public String changePriority(
+            @PathVariable Long id,
+            @RequestParam String priority,
+            RedirectAttributes ra
+    ) {
         PriorityUpdateRequest request = new PriorityUpdateRequest();
         request.setPriority(priority);
+
         WebSupport.run(ra, () -> ticketService.updateTicketPriority(id, request), "Priority updated");
         return "redirect:/tickets/" + id;
     }
 
     @PostMapping("/tickets/{id}/accept")
     public String accept(@PathVariable Long id, RedirectAttributes ra) {
-        WebSupport.run(ra, () -> assignmentService.acceptTicket(id), "You are now working on this ticket");
+        WebSupport.run(
+                ra,
+                () -> assignmentService.acceptTicket(id),
+                "You are now working on this ticket"
+        );
+
+        return "redirect:/tickets/" + id;
+    }
+
+    // Customer withdraws their own unassigned OPEN ticket.
+    @PostMapping("/tickets/{id}/withdraw")
+    public String withdraw(@PathVariable Long id, RedirectAttributes ra) {
+        WebSupport.run(
+                ra,
+                () -> ticketService.withdrawTicket(id),
+                "Ticket withdrawn successfully"
+        );
+
         return "redirect:/tickets/" + id;
     }
 
@@ -189,35 +236,53 @@ public class TicketWebController {
     public String close(@PathVariable Long id, RedirectAttributes ra) {
         StatusUpdateRequest request = new StatusUpdateRequest();
         request.setStatus(TicketStatus.CLOSED.name());
-        WebSupport.run(ra, () -> ticketService.updateTicketStatus(id, request), "Ticket closed. Thank you!");
+
+        WebSupport.run(
+                ra,
+                () -> ticketService.updateTicketStatus(id, request),
+                "Ticket closed. Thank you!"
+        );
+
         return "redirect:/tickets/" + id;
     }
 
     @PostMapping("/tickets/{id}/rating")
-    public String rate(@PathVariable Long id,
-                       @Valid @ModelAttribute RatingRequest form,
-                       BindingResult result, RedirectAttributes ra) {
+    public String rate(
+            @PathVariable Long id,
+            @Valid @ModelAttribute RatingRequest form,
+            BindingResult result,
+            RedirectAttributes ra
+    ) {
         if (result.hasErrors()) {
             ra.addFlashAttribute("error", WebSupport.firstError(result));
         } else {
-            WebSupport.run(ra, () -> ticketService.rateTicket(id, form), "Thanks for your feedback!");
+            WebSupport.run(
+                    ra,
+                    () -> ticketService.rateTicket(id, form),
+                    "Thanks for your feedback!"
+            );
         }
+
         return "redirect:/tickets/" + id;
     }
 
     // ------------------------------------------------------------------ attachments
 
     @PostMapping("/tickets/{id}/attachments")
-    public String upload(@PathVariable Long id, @RequestParam("file") MultipartFile file,
-                         RedirectAttributes ra) {
-        // FileStorageService reports invalid files with InvalidTicketStateException (shown as a flash message)
+    public String upload(
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file,
+            RedirectAttributes ra
+    ) {
+        // FileStorageService reports invalid files with InvalidTicketStateException.
         WebSupport.run(ra, () -> attachmentService.uploadAttachment(id, file), "File uploaded");
         return "redirect:/tickets/" + id + "#attachments";
     }
 
     @GetMapping("/attachments/{id}/download")
     public ResponseEntity<Resource> download(@PathVariable Long id) {
-        AttachmentService.DownloadedAttachment downloaded = attachmentService.downloadAttachment(id);
+        AttachmentService.DownloadedAttachment downloaded =
+                attachmentService.downloadAttachment(id);
 
         MediaType mediaType;
         try {
@@ -228,9 +293,15 @@ public class TicketWebController {
 
         return ResponseEntity.ok()
                 .contentType(mediaType)
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename(downloaded.attachment().getOriginalFilename(), StandardCharsets.UTF_8)
-                        .build().toString())
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(
+                                        downloaded.attachment().getOriginalFilename(),
+                                        StandardCharsets.UTF_8
+                                )
+                                .build().toString()
+                )
                 .body(downloaded.resource());
     }
 }

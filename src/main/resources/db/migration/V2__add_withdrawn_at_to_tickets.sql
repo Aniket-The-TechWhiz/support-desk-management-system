@@ -1,0 +1,2 @@
+ALTER TABLE tickets
+ADD COLUMN withdrawn_at TIMESTAMP NULL;

@@ -21,6 +21,7 @@ public record TicketDetailResponse(
         LocalDateTime updatedAt,
         LocalDateTime resolvedAt,
         LocalDateTime closedAt,
+        LocalDateTime withdrawnAt,
         Integer rating,
         String ratingComment,
         Long version
